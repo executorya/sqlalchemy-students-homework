@@ -7,3 +7,6 @@ __pycache__/
 .idea/
 students.db
 *.db-journal
+*.db-shm
+*.db-wal
+.env

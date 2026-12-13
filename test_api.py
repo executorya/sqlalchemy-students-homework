@@ -21,15 +21,14 @@ def client(tmp_path, monkeypatch):
 @pytest.fixture
 def student_data():
     return {
-        "last_name": "Иванов",
-        "first_name": "Петр",
-        "faculty": "ФПМИ",
-        "course": "Физика",
-        "grade": 85,
+        "last_name": "Иванов", "first_name": "Петр", "faculty": "ФПМИ",
+        "course": "Физика", "grade": 85,
     }
 
 
-def register_and_login(client, username="ivanov", password="strongpassword123"):
+def register_and_login(
+    client, username="ivanov", password="strongpassword123"
+):
     credentials = {"username": username, "password": password}
     register = client.post("/auth/register", json=credentials)
     assert register.status_code == 201
@@ -99,7 +98,9 @@ def test_logout_invalidates_token(client):
 
 def test_invalid_token_and_expiration(client):
     headers, token = register_and_login(client)
-    bad = client.get("/students", headers={"Authorization": "Bearer bad"})
+    bad = client.get(
+        "/students", headers={"Authorization": "Bearer bad"}
+    )
     assert bad.status_code == 401
     with main.auth_db.SessionLocal() as session:
         login = session.scalar(select(main.LoginSession))
@@ -146,4 +147,6 @@ def test_password_is_salted_and_not_stored_as_plaintext(client):
         assert user.password_hash != data["password"]
         assert main.check_password(data["password"], user.password_hash)
 
-    assert main.hash_password(data["password"]) != main.hash_password(data["password"])
+    assert main.hash_password(data["password"]) != main.hash_password(
+        data["password"]
+    )

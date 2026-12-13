@@ -9,23 +9,12 @@ from pathlib import Path
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
 from fastapi import (
-    APIRouter,
-    BackgroundTasks,
-    Depends,
-    FastAPI,
-    HTTPException,
-    Response,
+    APIRouter, BackgroundTasks, Depends, FastAPI, HTTPException, Response,
 )
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 from sqlalchemy import (
-    Boolean,
-    Column,
-    ForeignKey,
-    Integer,
-    String,
-    create_engine,
-    func,
+    Boolean, Column, ForeignKey, Integer, String, create_engine, func,
     select,
 )
 from sqlalchemy.engine import Engine
@@ -195,17 +184,14 @@ class StudentDatabase:
     def create_job(self, user_id: int, kind: str) -> str:
         job_id = str(uuid.uuid4())
         with self.SessionLocal() as session:
-            session.add(
-                BackgroundJob(id=job_id, user_id=user_id, kind=kind, status="queued")
-            )
+            session.add(BackgroundJob(
+                id=job_id, user_id=user_id, kind=kind, status="queued"
+            ))
             session.commit()
         return job_id
 
     def update_job(
-        self,
-        job_id: str,
-        status: str,
-        count: int = 0,
+        self, job_id: str, status: str, count: int = 0,
         error: str | None = None,
     ) -> None:
         with self.SessionLocal() as session:
@@ -244,12 +230,16 @@ class StudentDatabase:
 
     def get_students_below_30(self, course: str) -> list[Student]:
         with self.SessionLocal() as session:
-            query = select(Student).where(Student.course == course, Student.grade < 30)
+            query = select(Student).where(
+                Student.course == course, Student.grade < 30
+            )
             return list(session.scalars(query).all())
 
     def get_average_grade(self, faculty: str) -> float | None:
         with self.SessionLocal() as session:
-            query = select(func.avg(Student.grade)).where(Student.faculty == faculty)
+            query = select(func.avg(Student.grade)).where(
+                Student.faculty == faculty
+            )
             return session.scalar(query)
 
     def count_students(self) -> int:
@@ -279,7 +269,9 @@ class UserDatabase:
     def __init__(self, engine: Engine) -> None:
         self.SessionLocal = sessionmaker(bind=engine)
 
-    def register(self, username: str, password: str) -> "UserInfo | None":
+    def register(
+        self, username: str, password: str
+    ) -> "UserInfo | None":
         with self.SessionLocal() as session:
             user = User(
                 username=username,
@@ -315,7 +307,9 @@ class UserDatabase:
     def find_by_token(self, token: str) -> "UserInfo | None":
         with self.SessionLocal() as session:
             login = session.scalar(
-                select(LoginSession).where(LoginSession.token_hash == hash_token(token))
+                select(LoginSession).where(
+                    LoginSession.token_hash == hash_token(token)
+                )
             )
             if login is None or login.expires_at <= int(time.time()):
                 return None
@@ -327,7 +321,9 @@ class UserDatabase:
     def logout(self, token: str) -> None:
         with self.SessionLocal() as session:
             login = session.scalar(
-                select(LoginSession).where(LoginSession.token_hash == hash_token(token))
+                select(LoginSession).where(
+                    LoginSession.token_hash == hash_token(token)
+                )
             )
             if login is not None:
                 session.delete(login)
@@ -369,7 +365,9 @@ class ScheduledJob(BaseModel):
 
 
 class UserCredentials(BaseModel):
-    username: str = Field(min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_]+$")
+    username: str = Field(
+        min_length=3, max_length=50, pattern=r"^[a-zA-Z0-9_]+$"
+    )
     password: str = Field(min_length=8, max_length=128)
 
 
@@ -459,7 +457,9 @@ def register_user(data: UserCredentials) -> UserInfo:
 def login_user(data: UserCredentials) -> TokenResponse:
     token = auth_db.login(data.username, data.password)
     if token is None:
-        raise HTTPException(status_code=401, detail="Неверный логин или пароль")
+        raise HTTPException(
+            status_code=401, detail="Неверный логин или пароль"
+        )
     return TokenResponse(access_token=token)
 
 
@@ -579,7 +579,9 @@ def schedule_csv_import(
     return ScheduledJob(task_id=job_id)
 
 
-@app.post("/students/delete-batch", status_code=202, response_model=ScheduledJob)
+@app.post(
+    "/students/delete-batch", status_code=202, response_model=ScheduledJob
+)
 def schedule_batch_delete(
     request: BatchDeleteRequest,
     background_tasks: BackgroundTasks,
@@ -591,7 +593,9 @@ def schedule_batch_delete(
 
 
 @app.get("/tasks/{task_id}", response_model=JobResponse)
-def get_task_status(task_id: str, user: UserInfo = Depends(get_current_user)) -> dict:
+def get_task_status(
+    task_id: str, user: UserInfo = Depends(get_current_user)
+) -> dict:
     key = f"job:{task_id}"
     result = cache.get_cached(key)
     if result is None:

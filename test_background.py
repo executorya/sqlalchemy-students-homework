@@ -1,4 +1,5 @@
 import csv
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,24 +47,14 @@ def write_csv(path):
             fieldnames=["Фамилия", "Имя", "Факультет", "Курс", "Оценка"],
         )
         writer.writeheader()
-        writer.writerow(
-            {
-                "Фамилия": "Ли",
-                "Имя": "Иван",
-                "Факультет": "АВТФ",
-                "Курс": "Физика",
-                "Оценка": 52,
-            }
-        )
-        writer.writerow(
-            {
-                "Фамилия": "Ким",
-                "Имя": "Петр",
-                "Факультет": "ФПМИ",
-                "Курс": "Информатика",
-                "Оценка": 78,
-            }
-        )
+        writer.writerow({
+            "Фамилия": "Ли", "Имя": "Иван", "Факультет": "АВТФ",
+            "Курс": "Физика", "Оценка": 52,
+        })
+        writer.writerow({
+            "Фамилия": "Ким", "Имя": "Петр", "Факультет": "ФПМИ",
+            "Курс": "Информатика", "Оценка": 78,
+        })
 
 
 def test_background_csv_import_and_status(api):
@@ -71,8 +62,7 @@ def test_background_csv_import_and_status(api):
     headers = authorize(client)
     write_csv(folder / "new.csv")
     result = client.post(
-        "/students/import",
-        json={"file_path": "new.csv"},
+        "/students/import", json={"file_path": "new.csv"},
         headers=headers,
     )
     assert result.status_code == 202
@@ -112,16 +102,16 @@ def test_background_delete_and_invalidate_cache(api):
 def test_sync_crud_invalidates_cache(api):
     client, folder, redis = api
     headers = authorize(client)
-    created = client.post("/students", headers=headers, json=new_student(60))
+    created = client.post(
+        "/students", headers=headers, json=new_student(60)
+    )
     student_id = created.json()["id"]
-    assert (
-        client.get(f"/students/{student_id}", headers=headers).headers["X-Cache"]
-        == "MISS"
-    )
-    assert (
-        client.get(f"/students/{student_id}", headers=headers).headers["X-Cache"]
-        == "HIT"
-    )
+    assert client.get(
+        f"/students/{student_id}", headers=headers
+    ).headers["X-Cache"] == "MISS"
+    assert client.get(
+        f"/students/{student_id}", headers=headers
+    ).headers["X-Cache"] == "HIT"
     updated = client.put(
         f"/students/{student_id}",
         headers=headers,
@@ -136,65 +126,47 @@ def test_sync_crud_invalidates_cache(api):
 def test_background_routes_require_auth_and_write_access(api):
     client, folder, redis = api
     write_csv(folder / "new.csv")
-    assert (
-        client.post("/students/import", json={"file_path": "new.csv"}).status_code
-        == 401
-    )
-    assert client.post("/students/delete-batch", json={"ids": [1]}).status_code == 401
+    assert client.post(
+        "/students/import", json={"file_path": "new.csv"}
+    ).status_code == 401
+    assert client.post(
+        "/students/delete-batch", json={"ids": [1]}
+    ).status_code == 401
 
     headers = authorize(client, "readonly")
     with main.auth_db.SessionLocal() as session:
         from sqlalchemy import select
-
-        user = session.scalar(select(main.User).where(main.User.username == "readonly"))
+        user = session.scalar(
+            select(main.User).where(main.User.username == "readonly")
+        )
         user.is_read_only = True
         session.commit()
-    assert (
-        client.post(
-            "/students/import",
-            json={"file_path": "new.csv"},
-            headers=headers,
-        ).status_code
-        == 403
-    )
-    assert (
-        client.post(
-            "/students/delete-batch",
-            json={"ids": [1]},
-            headers=headers,
-        ).status_code
-        == 403
-    )
+    assert client.post(
+        "/students/import", json={"file_path": "new.csv"},
+        headers=headers,
+    ).status_code == 403
+    assert client.post(
+        "/students/delete-batch", json={"ids": [1]},
+        headers=headers,
+    ).status_code == 403
 
 
 def test_csv_path_restrictions(api):
     client, folder, redis = api
     headers = authorize(client)
-    assert (
-        client.post(
-            "/students/import",
-            headers=headers,
-            json={"file_path": "../outside.csv"},
-        ).status_code
-        == 400
-    )
-    assert (
-        client.post(
-            "/students/import",
-            headers=headers,
-            json={"file_path": "missing.csv"},
-        ).status_code
-        == 404
-    )
+    assert client.post(
+        "/students/import", headers=headers,
+        json={"file_path": "../outside.csv"},
+    ).status_code == 400
+    assert client.post(
+        "/students/import", headers=headers,
+        json={"file_path": "missing.csv"},
+    ).status_code == 404
     (folder / "notes.txt").write_text("hello", encoding="utf-8")
-    assert (
-        client.post(
-            "/students/import",
-            headers=headers,
-            json={"file_path": "notes.txt"},
-        ).status_code
-        == 400
-    )
+    assert client.post(
+        "/students/import", headers=headers,
+        json={"file_path": "notes.txt"},
+    ).status_code == 400
 
 
 def test_failed_csv_is_recorded(api):
@@ -202,12 +174,13 @@ def test_failed_csv_is_recorded(api):
     headers = authorize(client)
     (folder / "bad.csv").write_text("wrong,headers\nA,B\n")
     scheduled = client.post(
-        "/students/import",
-        headers=headers,
+        "/students/import", headers=headers,
         json={"file_path": "bad.csv"},
     )
     assert scheduled.status_code == 202
-    job = client.get(f"/tasks/{scheduled.json()['task_id']}", headers=headers).json()
+    job = client.get(
+        f"/tasks/{scheduled.json()['task_id']}", headers=headers
+    ).json()
     assert job["status"] == "failed"
     assert job["changed_count"] == 0
 
@@ -217,13 +190,16 @@ def test_job_status_access_is_private(api):
     first_headers = authorize(client, "firstuser")
     second_headers = authorize(client, "seconduser")
     result = client.post(
-        "/students/delete-batch",
-        headers=first_headers,
+        "/students/delete-batch", headers=first_headers,
         json={"ids": [100]},
     )
     job_id = result.json()["task_id"]
-    assert client.get(f"/tasks/{job_id}", headers=second_headers).status_code == 404
-    assert client.get(f"/tasks/{job_id}").status_code == 401
+    assert client.get(
+        f"/tasks/{job_id}", headers=second_headers
+    ).status_code == 404
+    assert client.get(
+        f"/tasks/{job_id}"
+    ).status_code == 401
 
 
 def test_profile_is_cached_but_auth_is_checked(api):
@@ -239,15 +215,9 @@ def test_profile_is_cached_but_auth_is_checked(api):
 def test_invalid_batch_payload(api):
     client, folder, redis = api
     headers = authorize(client)
-    assert (
-        client.post(
-            "/students/delete-batch", headers=headers, json={"ids": []}
-        ).status_code
-        == 422
-    )
-    assert (
-        client.post(
-            "/students/delete-batch", headers=headers, json={"ids": [-1]}
-        ).status_code
-        == 422
-    )
+    assert client.post(
+        "/students/delete-batch", headers=headers, json={"ids": []}
+    ).status_code == 422
+    assert client.post(
+        "/students/delete-batch", headers=headers, json={"ids": [-1]}
+    ).status_code == 422

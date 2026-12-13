@@ -36,12 +36,8 @@ def test_faculty_filter(db):
 def test_unique_courses(db):
     db.load_from_csv(Path(__file__).parent / "students.csv")
     assert db.get_unique_courses() == [
-        "Информатика",
-        "История",
-        "Мат. Анализ",
-        "Психология",
-        "Теор. Механика",
-        "Физика",
+        "Информатика", "История", "Мат. Анализ", "Психология",
+        "Теор. Механика", "Физика",
     ]
 
 
